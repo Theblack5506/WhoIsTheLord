@@ -1,0 +1,127 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover"><title>WhoIsTheLord</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#02101c;color:#eafffa;font:15px system-ui;overflow:hidden;touch-action:none;user-select:none}canvas,#ui{position:fixed;inset:0;width:100%;height:100%}#ui{pointer-events:none;display:grid;place-items:center}button,input,.panel{pointer-events:auto}button,input{font:inherit;color:inherit;border:1px solid #478591;border-radius:10px;padding:11px 14px;background:#0c3041;font-weight:750;outline-color:#8affda}button{cursor:pointer}button:active{transform:scale(.96)}button:disabled{opacity:.5;cursor:default}.primary{background:#82ffcd;color:#062835;border:none}.danger{background:#fe795f;color:#200d11;border:0}.panel{width:min(440px,94vw);max-height:96dvh;overflow:auto;touch-action:pan-y;background:linear-gradient(145deg,#123549f7,#061b2afa);border:1px solid #447687;border-radius:22px;box-shadow:0 25px 70px #00101ec9;padding:24px;text-align:center}.wide{width:min(730px,96vw)}h1,h2,p{margin:0 0 12px}h1{font:1000 italic clamp(28px,11vw,53px)/.98 Arial;letter-spacing:-3px}em{color:#82ffcd}small,.tag{color:#89dadb;font:bold 11px monospace;letter-spacing:1.8px}.tag{margin-bottom:13px}p{color:#bdd6dd;line-height:1.45;font-size:14px}form,.row{display:flex;gap:7px;justify-content:center}input{min-width:0;flex:1;background:#031c2c}.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}.tile{padding:9px;background:#0317229c;border-radius:9px;text-align:left;overflow:hidden;text-overflow:ellipsis}.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}.chat{height:143px;overflow:auto;touch-action:pan-y;text-align:left;font-size:13px;overflow-wrap:anywhere;background:#02121f80;padding:8px;margin:8px 0;border-radius:8px}#actions{position:fixed;bottom:14px;right:14px;display:flex;gap:6px;align-items:end}#actions button{min-height:53px;font-size:13px}#status{position:fixed;top:9px;left:12px;font:bold 13px monospace;background:#031724de;padding:9px 12px;border-radius:8px}#hint{position:fixed;top:10px;right:12px;font:600 12px system-ui;text-align:right;max-width:50%;color:#fff3bb;text-shadow:0 2px 4px #000}.pads{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pads button{font-size:23px}#stick{position:fixed;width:102px;height:102px;bottom:14px;left:25px;background:#0a263b94;border:2px solid #93e4df80;border-radius:50%;pointer-events:auto;touch-action:none}#knob{background:#b8ffeba8;width:40px;height:40px;border-radius:50%;margin:29px;pointer-events:none}#msg{color:#ffba91}#exit{position:fixed;top:10px;right:10px} @media(max-height:470px){.panel{padding:14px}h2{font-size:19px}.grid{margin:6px 0}.tile{padding:5px}button{padding:8px 11px}.chat{height:112px}p{font-size:12px;margin-bottom:8px}}@media(orientation:portrait){.split{display:block}#actions{flex-direction:column}#hint{max-width:42%}}
+</style>
+<canvas></canvas><div id=ui></div>
+<script>
+const $=s=>document.querySelector(s),cv=$('canvas'),c=cv.getContext('2d'),ui=$('#ui')
+const N=[[180,145],[480,145],[780,145],[180,395],[480,395],[780,395],[480,270]],rooms=['KELP LAB','SONAR','TURBINE','HATCHERY','BALLAST','RELAY','COUNCIL'],colors=['#ffbb53','#55e1ff','#fa789d','#b5f179','#a296ff','#ff795f','#55ffc6','#f9e5ce']
+let S,P,ws,key='',joy=[0,0],keys={},progress=[],error='',sid=null
+const dist=q=>Math.hypot(P.x-q[0],P.y-q[1]),esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function send(a,k,extra={}){if(ws?.readyState===1)ws.send(JSON.stringify({a,k,...extra}))}
+function panel(html,wide=false){ui.innerHTML='<section class="panel '+(wide?'wide':'')+'">'+html+'</section>'}
+function join(){
+ panel('<div class=tag>PELAGIC RESEARCH  /  STATION 06</div><h1>WhoIsThe<em>Lord</em></h1><p>One Mole. Six labs. A crew with a secret.</p><form><input maxlength=12 placeholder="Call sign" aria-label="Call sign" required><button class=primary>Join dive</button></form><p id=msg></p><small>3–8 PLAYERS &nbsp; / &nbsp; SOLO PRACTICE</small>');$('#msg').textContent=error
+ $('form').onsubmit=e=>{e.preventDefault();$('button').disabled=true;error=''
+ ws=new WebSocket('ws://'+location.host+'/play?name='+encodeURIComponent($('input').value))
+ ws.onmessage=e=>{let d=JSON.parse(e.data);if(d.error){error=d.error;return}S=d;P=S.people.find(q=>q.id===S.id);update()}
+ ws.onclose=()=>{S=P=null;key='';join()}}
+}
+function resetInput(){keys={};joy=[0,0];sid=null;send('move',null,{x:0,y:0})}
+function update(){
+ let view=S.phase==='dive'&&S.code.length?'solve':S.phase
+ let stamp=view+(view==='lobby'?JSON.stringify([S.people,S.host]):view==='end'?S.host:'')
+ if(stamp!==key){
+  key=stamp;resetInput()
+  if(view==='lobby'){
+   panel('<div class=tag>WhoIsTheLord  /  READY ROOM</div><h2>'+S.people.length+' / 8 aboard</h2><div class=grid>'+S.people.map(q=>'<div class=tile style="color:'+colors[q.color]+'">◆ '+esc(q.name)+(q.id===S.id?' • YOU':'')+'</div>').join('')+'</div><p>Friends on the same hotspot can open<br><b>'+esc(location.host)+'</b></p><p>Sync the glowing labs or vote out the Mole. The Mole can cut lights and disable drones.</p>'+(S.host?'<button class=primary onclick="send(\'start\')">'+(S.people.length<3?'Practice with bots':'Start dive')+'</button>':'Waiting for the host...'))
+  }
+  if(view==='dive'){
+   ui.innerHTML='<div id=status></div><div id=hint></div><div id=stick><div id=knob></div></div><div id=actions>'+['jam','strike','report','solve'].map(a=>'<button id='+a+'></button>').join('')+'</div>'
+   for(let a of ['jam','strike','report','solve'])$('#'+a).onclick=()=>send(a,a==='solve'?near():null)
+   let pad=$('#stick')
+   function move(e){let b=pad.getBoundingClientRect(),x=e.clientX-b.left-51,y=e.clientY-b.top-51,m=Math.max(32,Math.hypot(x,y));joy=[x/m,y/m];$('#knob').style.transform='translate('+joy[0]*32+'px,'+joy[1]*32+'px)'}
+   pad.onpointerdown=e=>{sid=e.pointerId;pad.setPointerCapture(sid);move(e)}
+   pad.onpointermove=e=>{if(e.pointerId===sid)move(e)}
+   pad.onlostpointercapture=()=>{joy=[0,0];sid=null;$('#knob').style.transform=''}
+  }
+  if(view==='solve'){
+   progress=[];panel('<div class=tag>'+rooms[S.station]+' / FREQUENCY LOCK</div><h2>Match the pulse</h2><p id=seq></p><div class=pads>'+Array.from({length:6},(_,i)=>'<button onclick="pulse('+i+')">'+(i+1)+'</button>').join('')+'</div><br><button onclick="send(\'cancel\')">Back</button>');seq()
+  }
+  if(view==='vote'){
+   panel('<div class=tag id=timer></div><h2>'+esc(S.reported)+'</h2><div class=split><div><div class=chat></div><form><input placeholder="Discuss sightings" maxlength=100><button>Send</button></form></div><div id=ballot></div></div>',true)
+   $('form').onsubmit=e=>{e.preventDefault();send('chat',null,{text:$('input').value});$('input').value=''}
+   if(!P.alive)$('form').style.display="none"
+  }
+  if(view==='end')panel('<div class=tag>ROUND COMPLETE</div><h2>'+S.result+' wins</h2><p>'+S.reason+'</p><p>The Mole was <b>'+esc(S.mole)+'</b>.</p>'+(S.host?'<button class=primary onclick="send(\'reset\')">Return to lobby</button>':'Waiting for host'))
+ }
+ if(view==='vote'){
+  $('#timer').textContent='COUNCIL  /  '+S.time+'s   •   '+S.voted.length+' VOTES'
+  let log=$('.chat'),html=S.messages.map(m=>'<div>'+esc(m)+'</div>').join('')
+  if(log.dataset.last!==html){log.innerHTML=html;log.dataset.last=html;log.scrollTop=log.scrollHeight}
+  let b=$('#ballot'),v=S.voted.includes(S.id),sig=JSON.stringify([v,S.people.map(q=>q.id)])
+  if(b.dataset.last!==sig){b.dataset.last=sig;b.innerHTML=!P.alive?'Observer':v?'Vote recorded':'<div class=grid>'+S.people.filter(q=>q.alive).map(q=>'<button style="color:'+colors[q.color]+'" onclick="send(\'vote\','+q.id+')">'+esc(q.name)+'</button>').join('')+'</div><button onclick="send(\'vote\',0)">Skip vote</button>'}
+ }
+ if(view!=='dive')return
+ $('#status').textContent=(P.alive?S.spy?'MOLE':'CREW':'ECHO')+'  •  SYNC '+S.done+'/'+S.total
+ $('#status').style.color=S.spy?'#ff936e':'#80ffdb'
+ $('#hint').textContent=S.reason||(S.dark?'SONAR JAMMED':!P.alive?'Keep syncing as an echo':S.spy?'Disable isolated drones. Avoid witnesses.':S.tasks.length?'Sync gold labs. Report wrecks.':'All synced. Watch for the Mole.')
+ let body=S.bodies.some(b=>dist([b.x,b.y])<68)
+ function button(a,show,label,disabled=false,col=''){let b=$('#'+a);b.hidden=!show;b.disabled=disabled;b.className=col;if(b.textContent!==label)b.textContent=label}
+ button('report',P.alive&&(body||S.call&&dist(N[6])<55),body?'Report':'Council',false,'danger')
+ button('solve',near()>=0,S.spy?'Fake sync':'Sync',false,'primary')
+ button('jam',S.spy,S.jam?'Jam '+S.jam:'Jam lights',!!S.jam)
+ button('strike',S.spy,S.cool?'Disable '+S.cool:'Disable',S.cool||!S.people.some(q=>q.id!==S.id&&q.alive&&dist([q.x,q.y])<57),'danger')
+}
+function near(){return S.tasks.find(k=>dist(N[k])<65)??-1}
+function seq(){$('#seq').textContent=S.code.map((n,i)=>i<progress.length?'✓':n+1).join('   →   ')}
+function pulse(k){if(k!==S.code[progress.length]){progress=[];$('#seq').style.color='#ff795f'}else{progress.push(k);$('#seq').style.color='#80ffdb'}seq();if(progress.length===4)send('solve',S.station,{code:progress})}
+onblur=resetInput
+onkeydown=e=>{if(key!=='dive')return;keys[e.code]=1;if(!e.repeat){let a={KeyE:'solve',KeyR:'report',KeyQ:'strike',KeyF:'jam'}[e.code];if(a&&!$('#'+a).hidden)$('#'+a).click()}}
+onkeyup=e=>delete keys[e.code]
+setInterval(()=>{if(key==='dive')send('move',null,{x:joy[0]+(keys.KeyD||0)-(keys.KeyA||0),y:joy[1]+(keys.KeyS||0)-(keys.KeyW||0)})},65)
+join()
+function circle(x,y,r,fill,edge,w=1){c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=fill;c.fill();if(edge){c.strokeStyle=edge;c.lineWidth=w;c.stroke()}}
+function line(x,y,a,b,w,color){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.lineWidth=w;c.strokeStyle=color;c.stroke()}
+function label(s,x,y,color,size=12){c.font='800 '+size+'px monospace';c.textAlign='center';c.fillStyle=color;c.fillText(s,x,y)}
+function drone(q,t){
+ const col=colors[q.color],you=P?.id===q.id
+ c.save();c.translate(q.x,q.y+Math.sin(t*3+q.color)*1.7)
+ if(!q.alive)c.globalAlpha=.55
+ circle(0,7,21,'#00102077')
+ if(you)circle(0,0,23,'transparent','#fff9',1.5)
+ for(let s of [-1,1]){
+  c.save();c.scale(s,1);c.rotate(.14*Math.sin(t*5+q.color))
+  c.fillStyle=col;c.fill(new Path2D('M5 -9 Q24 -9 21 10 L7 5Z'))
+  line(12,-4,17,3,3,'#123249');c.restore()
+ }
+ circle(0,0,14,col,'#041b2a',2);circle(0,-2,10,'#071b30','#ffffff70',2);circle(1,-2,6,'#2e798f');circle(3,-4,3,'#c3ffff')
+ line(-5,10,5,10,2,'#254055');c.shadowColor='#000';c.shadowBlur=4;label(q.name,0,-26,you?'#fff':col,13);c.restore()
+}
+function draw(ms){
+ requestAnimationFrame(draw)
+ const t=ms/1000,w=innerWidth,h=innerHeight,d=Math.min(2,devicePixelRatio)
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ c.setTransform(d,0,0,d,0,0)
+ let sea=c.createLinearGradient(0,0,w*.3,h);sea.addColorStop(0,'#0e5264');sea.addColorStop(.52,'#062e43');sea.addColorStop(1,'#031021');c.fillStyle=sea;c.fillRect(0,0,w,h)
+ for(let j=0;j<9;j++){c.fillStyle='#83ffe309';c.beginPath();let x=w*(j/8)+Math.sin(t*.35+j)*23;c.moveTo(x,0);c.lineTo(x+45,0);c.lineTo(x-210,h);c.lineTo(x-360,h);c.fill()}
+ for(let i=0;i<110;i++)circle((i*313.2+Math.sin(t+i)*11)%w,h-(i*123+t*(4+i%9))%h,1+i%3,'#b2ffe728')
+ for(let i=0;i<36;i++){
+  c.save();c.translate(i*w/35,h+8);c.rotate(.12*Math.sin(t+i));c.strokeStyle=i%2?'#061722':'#072334';c.lineWidth=9;c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-30,-36,12,-24-i*71%93);c.stroke();c.restore()
+ }
+ const play=key==='dive',scale=play?Math.min(w/866,h/510):Math.max(w/900,h/520)*1.13
+ c.save();c.translate(w/2,h/2);c.scale(scale,scale);c.translate(-480,-270)
+ if(!play)c.globalAlpha=.46
+ const paths=[[0,1],[1,2],[3,4],[4,5],[0,3],[1,4],[2,5]]
+ for(let [width,col] of [[77,'#011727'],[70,'#397384'],[64,'#0c273a'],[53,'#204357']])for(let [a,b] of paths)line(...N[a],...N[b],width,col)
+ c.setLineDash([9,12]);for(let [a,b] of paths)line(...N[a],...N[b],2,'#8fc5cc77');c.setLineDash([])
+ for(let i=0;i<N.length;i++){
+  let [x,y]=N[i],active=play&&S.tasks.includes(i),col=active?'#ffd577':i===6?'#fe9575':'#65dddc'
+  c.save();c.translate(x,y);circle(0,7,93,'#02121e99');circle(0,0,89,'#10293a','#558392',3);circle(0,0,80,'#19394b','#071a28',6)
+  for(let j=0;j<16;j++){c.rotate(Math.PI/8);if(j%4)line(-10,84,10,84,3,col);circle(0,73,2,'#547383')}
+  circle(0,0,56,'#102e41','#447183');circle(0,0,35,'#082437',col,1.4)
+  if(active)circle(0,0,38+Math.sin(t*4)*3,'transparent','#ffd87399',2)
+  c.save();c.rotate(t*.4);for(let j=0;j<3;j++){c.rotate(Math.PI*2/3);line(-6,26,6,26,3,col)}c.restore()
+  label(['✳','◉','ϟ','◈','≋','⌁','!'][i],0,9,col,27);label(rooms[i],0,54,col,14)
+  c.restore()
+ }
+ for(const b of S?.bodies||[]){circle(b.x,b.y,18,'#281419','#ff7661',3);label('×',b.x,b.y+8,'#ff775a',26)}
+ if(play){
+  if(P.alive){let g=c.createRadialGradient(P.x,P.y,S.dark?58:174,P.x,P.y,S.dark?125:240);g.addColorStop(0,'#00101c00');g.addColorStop(1,S.dark?'#000713f7':'#010e1b73');c.fillStyle=g;c.fillRect(-3000,-3000,6000,6000)}
+  for(const q of S.people)if(q!==P)drone(q,t)
+  drone(P,t)
+ }else{for(let i=0;i<6;i++)drone({color:i,x:N[i][0]+Math.sin(t+i)*24,y:N[i][1],alive:true,name:''},t)}
+ c.restore()
+}
+requestAnimationFrame(draw)
+</script></html>
